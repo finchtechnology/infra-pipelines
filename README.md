@@ -1,56 +1,41 @@
-# project-name
+# infra-pipelines
 
-<!-- Template for Finch demo repos. Replace every placeholder, keep the section order, and delete these comments. -->
+Reusable GitHub Actions workflows that plan Terraform on every pull request and apply after approval, signing in to the cloud with OIDC instead of stored keys.
 
-One sentence on what this repo shows.
+> Work in progress: the plan and apply workflows are being built. This README is filled in as they land.
 
 ## Problem
 
-<!-- The problem in a client's words, two to four sentences. -->
-
-> "We ..."
+> "Changes go straight into the console with no review, and nobody can see what a change will do before it happens."
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    dev[Engineer] -->|pull request| gh[GitHub Actions]
-    gh -->|OIDC| cloud[Cloud account]
-    gh -->|plan comment| pr[Pull request]
+    pr[Pull request] -->|OIDC, read-only role| plan[terraform plan]
+    plan -->|comment| pr
+    merge[Merge to main] -->|environment approval| apply[terraform apply]
+    apply -->|OIDC, scoped role| aws[AWS]
 ```
 
 ## What it does
 
-<!-- Short bullet list of what the code does, in plain terms. -->
-
--
+- `oidc-smoke`: checks that this repo can sign in to the current AWS sandbox over OIDC (plan role on pull requests, apply role from `main`)
+- Planned: a reusable plan workflow with a plan comment, a reusable apply workflow behind an environment approval, and `live/` stacks that use the module library
 
 ## Key decisions
 
-<!-- Three to five decisions, each with why. -->
-
-1. **Decision.** Why.
-2. **Decision.** Why.
-3. **Decision.** Why.
+1. **OIDC, no stored keys.** Short-lived credentials per run.
+2. **Separate plan and apply roles.** Pull requests get a read-only role; only `main` can assume the apply role.
+3. **Cloud jobs only while a sandbox is live.** The `SANDBOX_LIVE` repo variable gates them, so checks stay green between sessions.
 
 ## How to run it
 
-<!-- Prerequisites, then the exact commands. Account and subscription IDs are inputs, never committed. -->
-
-```bash
-terraform init
-terraform plan
-```
+Start a sandbox and run the bootstrap, which sets this repo's `AWS_ROLE_ARN`, `AWS_PLAN_ROLE_ARN` and `SANDBOX_LIVE` variables. Then open a pull request, or run `oidc-smoke` from the Actions tab.
 
 ## Cost and teardown
 
-<!-- Expected cost in the sandbox and anything optional that adds cost (off by default). -->
-
-Tear everything down at the end of the session:
-
-```bash
-terraform destroy
-```
+Nothing here costs money on its own. The sandbox is deleted at the end of each session.
 
 ## Status
 
