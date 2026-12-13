@@ -1,0 +1,39 @@
+name: oidc-smoke
+
+# Proves this repo can sign in to the current AWS sandbox over OIDC: the read-only plan role on pull
+# requests, the apply role on a manual run from main. Runs only while SANDBOX_LIVE is true
+# (sandboxctl sets it on apply and clears it on destroy).
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox-off:
+    if: vars.SANDBOX_LIVE != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "::notice::No sandbox is live (SANDBOX_LIVE is not true), so the AWS sign-in check is skipped."
+
+  aws:
+    if: vars.SANDBOX_LIVE == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ github.event_name == 'pull_request' && vars.AWS_PLAN_ROLE_ARN || vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - name: Show the assumed role (name only)
+        run: |
+          set -euo pipefail
+          arn="$(aws sts get-caller-identity --query Arn --output text)"
+          role="${arn#*:assumed-role/}"
+          echo "Signed in as assumed-role/${role%%/*}"
