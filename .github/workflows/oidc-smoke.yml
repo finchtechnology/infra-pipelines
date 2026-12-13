@@ -1,11 +1,12 @@
 name: oidc-smoke
 
-# Proves this repo can sign in to the current AWS sandbox over OIDC: the read-only plan role on pull
-# requests, the apply role on a manual run from main. Runs only while SANDBOX_LIVE is true
-# (sandboxctl sets it on apply and clears it on destroy).
+# Proves this repo can sign in to the current AWS sandbox over OIDC with the apply role. Run it by
+# hand from the Actions tab, on main, after `sandboxctl apply bucket oidc`. Only main is trusted by
+# the apply role; the read-only plan role trusts pull_request jobs and is exercised by plan-on-PR.
+# It doesn't run on pull requests, because a sandbox that expired without `sandboxctl vars --off`
+# would turn every PR red.
 
 on:
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -13,13 +14,13 @@ permissions:
 
 jobs:
   sandbox-off:
-    if: vars.SANDBOX_LIVE != 'true'
+    if: vars.SANDBOX_LIVE != 'true' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - run: echo "::notice::No sandbox is live (SANDBOX_LIVE is not true), so the AWS sign-in check is skipped."
+      - run: echo "::notice::Skipped. Run this on main while a sandbox is live (SANDBOX_LIVE is true)."
 
   aws:
-    if: vars.SANDBOX_LIVE == 'true'
+    if: vars.SANDBOX_LIVE == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -27,7 +28,7 @@ jobs:
     steps:
       - uses: aws-actions/configure-aws-credentials@v5
         with:
-          role-to-assume: ${{ github.event_name == 'pull_request' && vars.AWS_PLAN_ROLE_ARN || vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: us-east-1
           mask-aws-account-id: true
 
