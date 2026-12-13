@@ -3,8 +3,7 @@ name: oidc-smoke
 # Proves this repo can sign in to the current AWS sandbox over OIDC with the apply role. Run it by
 # hand from the Actions tab, on main, after `sandboxctl apply bucket oidc`. Only main is trusted by
 # the apply role; the read-only plan role trusts pull_request jobs and is exercised by plan-on-PR.
-# It doesn't run on pull requests, because a sandbox that expired without `sandboxctl vars --off`
-# would turn every PR red.
+# sandbox-gate skips the sign-in once the sandbox's end time (SANDBOX_EXPIRES) has passed.
 
 on:
   workflow_dispatch:
@@ -13,14 +12,12 @@ permissions:
   contents: read
 
 jobs:
-  sandbox-off:
-    if: vars.SANDBOX_LIVE != 'true' || github.ref != 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "::notice::Skipped. Run this on main while a sandbox is live (SANDBOX_LIVE is true)."
+  gate:
+    uses: ./.github/workflows/sandbox-gate.yml
 
   aws:
-    if: vars.SANDBOX_LIVE == 'true' && github.ref == 'refs/heads/main'
+    needs: gate
+    if: needs.gate.outputs.live == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -27,11 +27,11 @@ flowchart LR
 
 1. **OIDC, no stored keys.** Short-lived credentials per run.
 2. **Separate plan and apply roles.** Pull requests get a read-only role; only `main` can assume the apply role.
-3. **Cloud jobs only while a sandbox is live.** The `SANDBOX_LIVE` repo variable gates them, so checks stay green between sessions.
+3. **Cloud jobs only while a sandbox is live.** The `SANDBOX_EXPIRES` repo variable holds the sandbox's end time, and cloud jobs skip once it has passed, so checks stay green between sessions with nothing to turn off.
 
 ## How to run it
 
-Start a sandbox and run the bootstrap, which sets this repo's `AWS_ROLE_ARN`, `AWS_PLAN_ROLE_ARN` and `SANDBOX_LIVE` variables. Then run `oidc-smoke` from the Actions tab on `main`.
+Start a sandbox and run the bootstrap, which sets this repo's `AWS_ROLE_ARN`, `AWS_PLAN_ROLE_ARN` and `SANDBOX_EXPIRES` variables (4 hours from the bootstrap, or `--expires 2h30m` for the time left). Then run `oidc-smoke` from the Actions tab on `main`.
 
 ## Cost and teardown
 
