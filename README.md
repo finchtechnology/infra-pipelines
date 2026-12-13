@@ -20,7 +20,7 @@ flowchart LR
 
 ## What it does
 
-- `oidc-smoke`: checks that this repo can sign in to the current AWS sandbox over OIDC (plan role on pull requests, apply role from `main`)
+- `oidc-smoke`: run by hand on `main` to check that this repo can sign in to the current AWS sandbox over OIDC with the apply role
 - Planned: a reusable plan workflow with a plan comment, a reusable apply workflow behind an environment approval, and `live/` stacks that use the module library
 
 ## Key decisions
@@ -31,7 +31,7 @@ flowchart LR
 
 ## How to run it
 
-Start a sandbox and run the bootstrap, which sets this repo's `AWS_ROLE_ARN`, `AWS_PLAN_ROLE_ARN` and `SANDBOX_LIVE` variables. Then open a pull request, or run `oidc-smoke` from the Actions tab.
+Start a sandbox and run the bootstrap, which sets this repo's `AWS_ROLE_ARN`, `AWS_PLAN_ROLE_ARN` and `SANDBOX_LIVE` variables. Then run `oidc-smoke` from the Actions tab on `main`.
 
 ## Cost and teardown
 
