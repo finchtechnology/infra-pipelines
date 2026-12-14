@@ -28,5 +28,3 @@ jobs:
     with:
       stack: live/azure/sandbox
       cloud: azure
-    secrets:
-      modules-deploy-key: ${{ secrets.MODULES_DEPLOY_KEY }}

@@ -10,8 +10,6 @@ name: terraform-apply
 #       with:
 #         stack: live/aws/sandbox
 #         environment: sandbox
-#       secrets:
-#         modules-deploy-key: ${{ secrets.MODULES_DEPLOY_KEY }}
 #
 # AWS only: the Azure sandbox's GitHub identity can't be granted roles, so Azure applies run
 # locally (see live/azure/sandbox/README.md).
@@ -31,10 +29,6 @@ on:
         description: AWS region of the sandbox and its state bucket.
         type: string
         default: us-east-1
-    secrets:
-      modules-deploy-key:
-        description: Read-only deploy key for the private module library. Not needed once it is public.
-        required: false
 
 permissions:
   contents: read
@@ -91,11 +85,6 @@ jobs:
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
-
-      - name: Access to the module library
-        env:
-          MODULES_DEPLOY_KEY: ${{ secrets.modules-deploy-key }}
-        run: scripts/module-access.sh
 
       - uses: aws-actions/configure-aws-credentials@v6
         with:
