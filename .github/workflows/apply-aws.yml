@@ -25,5 +25,3 @@ jobs:
     with:
       stack: live/aws/sandbox
       environment: sandbox
-    secrets:
-      modules-deploy-key: ${{ secrets.MODULES_DEPLOY_KEY }}

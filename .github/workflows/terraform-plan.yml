@@ -11,8 +11,6 @@ name: terraform-plan
 #       with:
 #         stack: live/aws/sandbox
 #         cloud: aws
-#       secrets:
-#         modules-deploy-key: ${{ secrets.MODULES_DEPLOY_KEY }}
 #
 # Azure stacks get the checks only: the sandbox's GitHub identity can't be granted roles, so Azure
 # plans run locally.
@@ -32,10 +30,6 @@ on:
         description: AWS region of the sandbox and its state bucket.
         type: string
         default: us-east-1
-    secrets:
-      modules-deploy-key:
-        description: Read-only deploy key for the private module library. Not needed once it is public.
-        required: false
 
 permissions:
   contents: read
@@ -60,11 +54,6 @@ jobs:
       - uses: terraform-linters/setup-tflint@v6
         with:
           tflint_version: ${{ env.TFLINT_VERSION }}
-
-      - name: Access to the module library
-        env:
-          MODULES_DEPLOY_KEY: ${{ secrets.modules-deploy-key }}
-        run: scripts/module-access.sh
 
       - name: fmt
         run: terraform fmt -check -recursive -diff "${{ inputs.stack }}"
@@ -134,11 +123,6 @@ jobs:
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
-
-      - name: Access to the module library
-        env:
-          MODULES_DEPLOY_KEY: ${{ secrets.modules-deploy-key }}
-        run: scripts/module-access.sh
 
       # Pull requests get the read-only plan role; main (manual runs) gets the apply role.
       - uses: aws-actions/configure-aws-credentials@v6

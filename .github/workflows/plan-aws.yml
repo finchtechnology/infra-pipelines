@@ -10,7 +10,6 @@ on:
       - .github/workflows/plan-aws.yml
       - .github/workflows/terraform-plan.yml
       - scripts/plan-comment.sh
-      - scripts/module-access.sh
       - .tflint.hcl
   workflow_dispatch:
 
@@ -29,5 +28,3 @@ jobs:
     with:
       stack: live/aws/sandbox
       cloud: aws
-    secrets:
-      modules-deploy-key: ${{ secrets.MODULES_DEPLOY_KEY }}

@@ -38,8 +38,6 @@ flowchart LR
 
 Start a sandbox and run the bootstrap, which sets this repo's `AWS_ROLE_ARN`, `AWS_PLAN_ROLE_ARN`, `TF_STATE_BUCKET` (the state bucket, sandboxctl 0.4.0 or later) and `SANDBOX_EXPIRES` variables (4 hours from the bootstrap, or `--expires 2h30m` for the time left). Then open a pull request that changes `live/aws/sandbox`: the plan appears as a comment. Merging it runs `apply-aws`, which waits for approval in the `sandbox` environment (Settings > Environments: `finchtechnology` as required reviewer, deployment branches `main` only) and then applies. `oidc-smoke` checks the apply role from the Actions tab on `main`.
 
-While the module library is private, CI reads it with a read-only deploy key: add the public half as a deploy key on `terraform-modules-aws-azure` and the private half as the `MODULES_DEPLOY_KEY` secret here. `scripts/module-access.sh` rewrites the library's https URL to ssh, so module sources stay https and nothing changes when the library goes public.
-
 ## Cost and teardown
 
 Nothing here costs money on its own. The applied stack is a VPC without NAT gateways, flow logs and one bucket, and the sandbox is deleted at the end of each session, so there is nothing to tear down. Outside a sandbox, run `terraform destroy` in the stack with the same backend settings.
