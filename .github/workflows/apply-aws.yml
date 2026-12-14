@@ -1,0 +1,29 @@
+name: apply-aws
+
+# Applies live/aws/sandbox when a change to it reaches main, after the sandbox environment's
+# required reviewer approves. Skips with a notice when no sandbox is live. Re-run from the Actions
+# tab (workflow_dispatch) to apply main again, for example in a new sandbox.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - live/aws/**
+      - .github/workflows/apply-aws.yml
+      - .github/workflows/terraform-apply.yml
+  workflow_dispatch:
+
+# terraform-apply's apply job asks for id-token: write; a caller must allow every permission the
+# called workflow names.
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  sandbox:
+    uses: ./.github/workflows/terraform-apply.yml
+    with:
+      stack: live/aws/sandbox
+      environment: sandbox
+    secrets:
+      modules-deploy-key: ${{ secrets.MODULES_DEPLOY_KEY }}

@@ -1,0 +1,121 @@
+name: terraform-apply
+
+# Reusable workflow: applies one AWS Terraform stack from main, behind a GitHub environment whose
+# required reviewer approves every run. Signs in with the apply role over OIDC (it only trusts main)
+# and runs only while a sandbox is live, so a merge between sandboxes skips with a notice.
+#
+#   jobs:
+#     apply:
+#       uses: ./.github/workflows/terraform-apply.yml
+#       with:
+#         stack: live/aws/sandbox
+#         environment: sandbox
+#       secrets:
+#         modules-deploy-key: ${{ secrets.MODULES_DEPLOY_KEY }}
+#
+# AWS only: the Azure sandbox's GitHub identity can't be granted roles, so Azure applies run
+# locally (see live/azure/sandbox/README.md).
+
+on:
+  workflow_call:
+    inputs:
+      stack:
+        description: Folder of the Terraform stack, from the repo root.
+        type: string
+        required: true
+      environment:
+        description: GitHub environment that gates the apply (required reviewers).
+        type: string
+        required: true
+      aws-region:
+        description: AWS region of the sandbox and its state bucket.
+        type: string
+        default: us-east-1
+    secrets:
+      modules-deploy-key:
+        description: Read-only deploy key for the private module library. Not needed once it is public.
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  TERRAFORM_VERSION: 1.17.3
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      live: ${{ steps.check.outputs.live }}
+    steps:
+      # Same check as terraform-plan.yml: a sandbox is live and its state bucket is known.
+      - id: check
+        env:
+          SANDBOX_EXPIRES: ${{ vars.SANDBOX_EXPIRES }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          live=false
+          if [ -z "${SANDBOX_EXPIRES}" ]; then
+            echo "::notice::No sandbox. Run sandboxctl apply bucket oidc, then re-run this workflow to apply."
+          elif ! expires="$(date -u -d "${SANDBOX_EXPIRES}" +%s 2>/dev/null)"; then
+            echo "::warning::SANDBOX_EXPIRES is not a time: ${SANDBOX_EXPIRES}"
+          elif [ "$(date -u +%s)" -ge "${expires}" ]; then
+            echo "::notice::The sandbox expired at ${SANDBOX_EXPIRES}. Nothing to apply to."
+          elif [ -z "${TF_STATE_BUCKET}" ]; then
+            echo "::warning::TF_STATE_BUCKET isn't set. Update sandboxctl to 0.4.0 or later and run sandboxctl vars."
+          else
+            live=true
+            echo "Sandbox live until ${SANDBOX_EXPIRES}"
+          fi
+          echo "live=${live}" >> "$GITHUB_OUTPUT"
+
+  apply:
+    needs: gate
+    if: needs.gate.outputs.live == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The environment's required reviewer approves before this job gets the apply role.
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    # One apply per stack at a time; a newer merge waits instead of cancelling a running apply.
+    concurrency:
+      group: terraform-apply-${{ inputs.stack }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Access to the module library
+        env:
+          MODULES_DEPLOY_KEY: ${{ secrets.modules-deploy-key }}
+        run: scripts/module-access.sh
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ inputs.aws-region }}
+          mask-aws-account-id: true
+
+      - name: init
+        run: |
+          set -euo pipefail
+          terraform -chdir="${{ inputs.stack }}" init -input=false -no-color \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="region=${{ inputs.aws-region }}"
+
+      # Plan and apply the same saved plan, so what runs is what the log shows.
+      - name: plan
+        run: terraform -chdir="${{ inputs.stack }}" plan -input=false -no-color -out=tfplan
+
+      - name: apply
+        run: terraform -chdir="${{ inputs.stack }}" apply -input=false -no-color tfplan
+
+      - name: outputs
+        run: terraform -chdir="${{ inputs.stack }}" output -no-color
