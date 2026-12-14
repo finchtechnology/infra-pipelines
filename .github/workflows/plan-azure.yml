@@ -1,0 +1,28 @@
+name: plan-azure
+
+# Checks live/azure/sandbox (fmt, validate, tflint, Checkov) on every pull request that touches it.
+# No plan in CI: the Azure sandbox's GitHub identity can't be granted roles, so Azure plans and
+# applies run locally (see live/azure/sandbox/README.md).
+
+on:
+  pull_request:
+    paths:
+      - live/azure/**
+      - .github/workflows/plan-azure.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plan-azure-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sandbox:
+    uses: ./.github/workflows/terraform-plan.yml
+    with:
+      stack: live/azure/sandbox
+      cloud: azure
+    secrets:
+      modules-deploy-key: ${{ secrets.MODULES_DEPLOY_KEY }}
