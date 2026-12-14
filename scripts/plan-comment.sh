@@ -46,7 +46,7 @@ fi
 case "$status" in
   planned) headline="**Terraform plan for \`${stack}\`**${run_link}: ${summary:-see below}" ;;
   failed) headline="**Terraform plan for \`${stack}\` failed**${run_link}. The error is below." ;;
-  skipped) headline="**Terraform plan for \`${stack}\` skipped**: no live sandbox (\`SANDBOX_EXPIRES\` has passed or isn't set). Run \`sandboxctl apply bucket oidc\` and push again to plan." ;;
+  skipped) headline="**Terraform plan for \`${stack}\` skipped**: no live sandbox (\`SANDBOX_EXPIRES\` has passed or isn't set, or \`TF_STATE_BUCKET\` isn't set). Run \`sandboxctl apply bucket oidc\` and push again to plan." ;;
   *)
     echo "status must be planned, failed or skipped" >&2
     exit 2
