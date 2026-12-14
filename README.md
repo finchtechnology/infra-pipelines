@@ -23,8 +23,9 @@ flowchart LR
 - `terraform-plan` (reusable): checks a stack (fmt, validate, tflint, Checkov) and, for AWS while a sandbox is live, runs `terraform plan` with the read-only plan role and posts it on the pull request as one comment that is updated on every push. When no sandbox is live, the comment says the plan was skipped.
 - `plan-aws`: calls `terraform-plan` for [`live/aws/sandbox`](live/aws/sandbox) on pull requests that touch it.
 - `live/aws/sandbox`: a VPC and an artifacts bucket from the module library, pinned to its release tags.
+- `plan-azure` and [`live/azure/sandbox`](live/azure/sandbox): a virtual network and a storage account only its `data` subnet can reach. CI runs the checks; plans run locally, because the Azure sandbox's GitHub identity can't be granted roles.
 - `oidc-smoke`: run by hand on `main` to check that this repo can sign in to the current AWS sandbox over OIDC with the apply role.
-- Planned: a reusable apply workflow behind an environment approval, and an Azure stack.
+- Planned: a reusable apply workflow behind an environment approval.
 
 ## Key decisions
 
