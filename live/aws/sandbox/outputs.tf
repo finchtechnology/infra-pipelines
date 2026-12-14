@@ -22,3 +22,8 @@ output "flow_log_group_name" {
   description = "CloudWatch Logs group that receives the VPC flow logs."
   value       = module.network.flow_log_group_name
 }
+
+output "artifacts_bucket_arn" {
+  description = "ARN of the artifacts bucket, for policies that grant access to it."
+  value       = module.artifacts.bucket_arn
+}
