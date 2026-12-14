@@ -2,7 +2,7 @@
 
 Reusable GitHub Actions workflows that plan Terraform on every pull request and apply after approval, signing in to the cloud with OIDC instead of stored keys.
 
-> Work in progress: the plan and apply workflows are being built. This README is filled in as they land.
+> Work in progress: plan on pull request is in place; the apply workflow comes next. This README is filled in as they land.
 
 ## Problem
 
@@ -20,8 +20,11 @@ flowchart LR
 
 ## What it does
 
-- `oidc-smoke`: run by hand on `main` to check that this repo can sign in to the current AWS sandbox over OIDC with the apply role
-- Planned: a reusable plan workflow with a plan comment, a reusable apply workflow behind an environment approval, and `live/` stacks that use the module library
+- `terraform-plan` (reusable): checks a stack (fmt, validate, tflint, Checkov) and, for AWS while a sandbox is live, runs `terraform plan` with the read-only plan role and posts it on the pull request as one comment that is updated on every push. When no sandbox is live, the comment says the plan was skipped.
+- `plan-aws`: calls `terraform-plan` for [`live/aws/sandbox`](live/aws/sandbox) on pull requests that touch it.
+- `live/aws/sandbox`: a VPC and an artifacts bucket from the module library, pinned to its release tags.
+- `oidc-smoke`: run by hand on `main` to check that this repo can sign in to the current AWS sandbox over OIDC with the apply role.
+- Planned: a reusable apply workflow behind an environment approval, and an Azure stack.
 
 ## Key decisions
 
@@ -31,7 +34,9 @@ flowchart LR
 
 ## How to run it
 
-Start a sandbox and run the bootstrap, which sets this repo's `AWS_ROLE_ARN`, `AWS_PLAN_ROLE_ARN` and `SANDBOX_EXPIRES` variables (4 hours from the bootstrap, or `--expires 2h30m` for the time left). Then run `oidc-smoke` from the Actions tab on `main`.
+Start a sandbox and run the bootstrap, which sets this repo's `AWS_ROLE_ARN`, `AWS_PLAN_ROLE_ARN` and `SANDBOX_EXPIRES` variables (4 hours from the bootstrap, or `--expires 2h30m` for the time left). Then open a pull request that changes `live/aws/sandbox`: the plan appears as a comment. `oidc-smoke` checks the apply role from the Actions tab on `main`.
+
+While the module library is private, CI reads it with a read-only deploy key: add the public half as a deploy key on `terraform-modules-aws-azure` and the private half as the `MODULES_DEPLOY_KEY` secret here. `scripts/module-access.sh` rewrites the library's https URL to ssh, so module sources stay https and nothing changes when the library goes public.
 
 ## Cost and teardown
 

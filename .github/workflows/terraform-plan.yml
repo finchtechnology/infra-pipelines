@@ -1,0 +1,190 @@
+name: terraform-plan
+
+# Reusable workflow: checks one Terraform stack (fmt, validate, tflint, Checkov) and, for AWS while
+# a sandbox is live, runs `terraform plan` and posts it on the pull request as one comment that is
+# updated on every push. Pull requests sign in with the read-only plan role; the apply role only
+# trusts main.
+#
+#   jobs:
+#     plan:
+#       uses: ./.github/workflows/terraform-plan.yml
+#       with:
+#         stack: live/aws/sandbox
+#         cloud: aws
+#       secrets:
+#         modules-deploy-key: ${{ secrets.MODULES_DEPLOY_KEY }}
+#
+# Azure stacks get the checks only: the sandbox's GitHub identity can't be granted roles, so Azure
+# plans run locally.
+
+on:
+  workflow_call:
+    inputs:
+      stack:
+        description: Folder of the Terraform stack, from the repo root.
+        type: string
+        required: true
+      cloud:
+        description: aws or azure.
+        type: string
+        required: true
+      aws-region:
+        description: AWS region of the sandbox and its state bucket.
+        type: string
+        default: us-east-1
+    secrets:
+      modules-deploy-key:
+        description: Read-only deploy key for the private module library. Not needed once it is public.
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  TERRAFORM_VERSION: 1.17.3
+  TFLINT_VERSION: v0.60.0
+  CHECKOV_VERSION: 3.4.15
+
+jobs:
+  checks:
+    name: fmt, validate, tflint, Checkov
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: Access to the module library
+        env:
+          MODULES_DEPLOY_KEY: ${{ secrets.modules-deploy-key }}
+        run: scripts/module-access.sh
+
+      - name: fmt
+        run: terraform fmt -check -recursive -diff "${{ inputs.stack }}"
+
+      - name: validate
+        run: |
+          set -euo pipefail
+          terraform -chdir="${{ inputs.stack }}" init -backend=false -input=false -no-color
+          terraform -chdir="${{ inputs.stack }}" validate -no-color
+
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # tflint --init downloads rulesets from GitHub releases
+        run: |
+          set -euo pipefail
+          tflint --init --config="$GITHUB_WORKSPACE/.tflint.hcl"
+          tflint --chdir="${{ inputs.stack }}" --config="$GITHUB_WORKSPACE/.tflint.hcl"
+
+      - name: Checkov
+        run: |
+          set -euo pipefail
+          pipx install "checkov==${CHECKOV_VERSION}"
+          checkov --directory "${{ inputs.stack }}" --framework terraform --quiet --compact
+
+  gate:
+    if: inputs.cloud == 'aws'
+    runs-on: ubuntu-latest
+    outputs:
+      live: ${{ steps.check.outputs.live }}
+    steps:
+      # Same check as sandbox-gate.yml, inlined because a reusable workflow can't reliably call a
+      # local one when it is itself called from another repository.
+      - id: check
+        env:
+          SANDBOX_EXPIRES: ${{ vars.SANDBOX_EXPIRES }}
+        run: |
+          set -euo pipefail
+          live=false
+          if [ -z "${SANDBOX_EXPIRES}" ]; then
+            echo "::notice::No sandbox. Run sandboxctl apply bucket oidc to start one."
+          elif ! expires="$(date -u -d "${SANDBOX_EXPIRES}" +%s 2>/dev/null)"; then
+            echo "::warning::SANDBOX_EXPIRES is not a time: ${SANDBOX_EXPIRES}"
+          elif [ "$(date -u +%s)" -lt "${expires}" ]; then
+            live=true
+            echo "Sandbox live until ${SANDBOX_EXPIRES}"
+          else
+            echo "::notice::The sandbox expired at ${SANDBOX_EXPIRES}. Plans skip until the next one."
+          fi
+          echo "live=${live}" >> "$GITHUB_OUTPUT"
+
+  plan:
+    needs: [checks, gate]
+    if: needs.gate.outputs.live == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Access to the module library
+        env:
+          MODULES_DEPLOY_KEY: ${{ secrets.modules-deploy-key }}
+        run: scripts/module-access.sh
+
+      # Pull requests get the read-only plan role; main (manual runs) gets the apply role.
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ github.event_name == 'pull_request' && vars.AWS_PLAN_ROLE_ARN || vars.AWS_ROLE_ARN }}
+          aws-region: ${{ inputs.aws-region }}
+          mask-aws-account-id: true
+
+      - name: plan
+        id: plan
+        run: |
+          set -euo pipefail
+          account="$(aws sts get-caller-identity --query Account --output text)"
+          terraform -chdir="${{ inputs.stack }}" init -input=false -no-color \
+            -backend-config="bucket=sandbox-tfstate-${account}" \
+            -backend-config="region=${{ inputs.aws-region }}"
+          # -lock=false: the plan role is read-only, so it can't write the S3 lock file.
+          if terraform -chdir="${{ inputs.stack }}" plan -input=false -no-color -lock=false -out=tfplan > plan.log 2>&1; then
+            terraform -chdir="${{ inputs.stack }}" show -no-color tfplan > plan.txt
+            echo "status=planned" >> "$GITHUB_OUTPUT"
+          else
+            cp plan.log plan.txt
+            echo "status=failed" >> "$GITHUB_OUTPUT"
+          fi
+          cat plan.log
+
+      - name: Comment the plan
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: scripts/plan-comment.sh "${{ inputs.stack }}" "${{ steps.plan.outputs.status }}" plan.txt
+
+      - name: Fail on a failed plan
+        if: steps.plan.outputs.status == 'failed'
+        run: exit 1
+
+  skipped:
+    needs: gate
+    if: needs.gate.outputs.live != 'true' && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Say the plan was skipped
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: scripts/plan-comment.sh "${{ inputs.stack }}" skipped -
