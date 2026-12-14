@@ -6,6 +6,10 @@
 #   status: planned | failed | skipped
 #   Needs GH_TOKEN (pull-requests: write), GITHUB_REPOSITORY and PR_NUMBER; GITHUB_SERVER_URL,
 #   GITHUB_RUN_ID are used for the run link when set. Uses the gh CLI and jq.
+#
+# The comment is public once the repo is: AWS account IDs (12 digits) and GUIDs (Azure subscription,
+# tenant and client IDs) are replaced with placeholders before posting. The full plan stays in the
+# workflow log, where GitHub masks the account ID.
 set -euo pipefail
 
 if [ "$#" -ne 3 ]; then
@@ -23,7 +27,10 @@ max_chars=60000 # GitHub comments hold 65,536 characters; leave room for the res
 
 plan=""
 if [ "$plan_file" != "-" ]; then
-  plan="$(cat "$plan_file")"
+  plan="$(sed -E \
+    -e 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/<redacted-id>/g' \
+    -e 's/(^|[^0-9])[0-9]{12}([^0-9]|$)/\1<account-id>\2/g' \
+    "$plan_file")"
 fi
 
 summary="$(grep -E '^(Plan:|No changes\.|Changes to Outputs:)' <<<"$plan" | head -n 1 || true)"
