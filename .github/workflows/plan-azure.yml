@@ -11,8 +11,12 @@ on:
       - .github/workflows/plan-azure.yml
   workflow_dispatch:
 
+# terraform-plan's AWS plan jobs ask for these; a caller must allow every permission the called
+# workflow names, even for jobs that are skipped. No Azure job uses them.
 permissions:
   contents: read
+  id-token: write
+  pull-requests: write
 
 concurrency:
   group: plan-azure-${{ github.event.pull_request.number || github.ref }}
