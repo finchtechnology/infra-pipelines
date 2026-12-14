@@ -97,7 +97,7 @@ jobs:
           MODULES_DEPLOY_KEY: ${{ secrets.modules-deploy-key }}
         run: scripts/module-access.sh
 
-      - uses: aws-actions/configure-aws-credentials@v5
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ inputs.aws-region }}
