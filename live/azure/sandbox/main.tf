@@ -16,7 +16,7 @@ locals {
 
 module "network" {
   #checkov:skip=CKV_TF_1:Pinned to a release tag of our own module library, so upgrades read as versions in review.
-  source = "git::https://github.com/finchtechnology/terraform-modules-aws-azure.git//modules/azure/network?ref=azure-network-v0.1.0"
+  source = "git::https://github.com/finchtechnology/terraform-modules-aws-azure.git//modules/azure/network?ref=azure-network-v1.0.0"
 
   name                = "finch-live"
   resource_group_name = var.resource_group_name
@@ -32,7 +32,7 @@ module "network" {
 
 module "storage" {
   #checkov:skip=CKV_TF_1:Pinned to a release tag of our own module library, so upgrades read as versions in review.
-  source = "git::https://github.com/finchtechnology/terraform-modules-aws-azure.git//modules/azure/secure-storage?ref=azure-secure-storage-v0.1.0"
+  source = "git::https://github.com/finchtechnology/terraform-modules-aws-azure.git//modules/azure/secure-storage?ref=azure-secure-storage-v1.0.0"
 
   # Unique and stable for the sandbox's resource group.
   storage_account_name = "finchlive${substr(sha1(data.azurerm_resource_group.this.id), 0, 12)}"
