@@ -7,6 +7,7 @@ locals {
   tags = {
     environment = "sandbox"
     managed_by  = "Terraform"
+    stack       = "infra-pipelines/live/aws/sandbox"
   }
 }
 
