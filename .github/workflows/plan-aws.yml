@@ -1,0 +1,33 @@
+name: plan-aws
+
+# Plans live/aws/sandbox on every pull request that touches it (or the plan workflow) and posts
+# the plan as a comment while a sandbox is live.
+
+on:
+  pull_request:
+    paths:
+      - live/aws/**
+      - .github/workflows/plan-aws.yml
+      - .github/workflows/terraform-plan.yml
+      - scripts/plan-comment.sh
+      - scripts/module-access.sh
+      - .tflint.hcl
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: plan-aws-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sandbox:
+    uses: ./.github/workflows/terraform-plan.yml
+    with:
+      stack: live/aws/sandbox
+      cloud: aws
+    secrets:
+      modules-deploy-key: ${{ secrets.MODULES_DEPLOY_KEY }}
