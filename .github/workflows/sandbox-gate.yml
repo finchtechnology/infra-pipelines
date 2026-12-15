@@ -1,8 +1,8 @@
 name: sandbox-gate
 
 # Called by workflows with cloud jobs. `live` is 'true' only while the current sandbox is up:
-# `sandboxctl apply bucket oidc` sets the repo variable SANDBOX_EXPIRES to the sandbox's end time
-# (UTC), so cloud jobs stop on their own when the sandbox expires.
+# the repo variable SANDBOX_EXPIRES holds the sandbox's end time (UTC), set when the sandbox is
+# prepared, so cloud jobs stop on their own when the sandbox expires.
 
 on:
   workflow_call:
@@ -27,7 +27,7 @@ jobs:
           set -euo pipefail
           live=false
           if [ -z "${SANDBOX_EXPIRES}" ]; then
-            echo "::notice::No sandbox. Run sandboxctl apply bucket oidc to start one."
+            echo "::notice::No live sandbox: SANDBOX_EXPIRES isn't set."
           elif ! expires="$(date -u -d "${SANDBOX_EXPIRES}" +%s 2>/dev/null)"; then
             echo "::warning::SANDBOX_EXPIRES is not a time: ${SANDBOX_EXPIRES}"
           elif [ "$(date -u +%s)" -lt "${expires}" ]; then
