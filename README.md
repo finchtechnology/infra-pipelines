@@ -1,6 +1,6 @@
 # infra-pipelines
 
-Reusable GitHub Actions workflows that plan Terraform on every pull request and apply after approval, signing in to the cloud with OIDC instead of stored keys.
+Reusable GitHub Actions workflows that plan Terraform on every pull request and apply after approval, signing in to the cloud with OIDC instead of stored keys. They deploy modules from [terraform-modules-aws-azure](https://github.com/finchtechnology/terraform-modules-aws-azure); the write-up is on our site: [Modules and pipelines](https://finchtechsolutions.com/modules-and-pipelines).
 
 ## Problem
 
