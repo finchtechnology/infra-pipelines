@@ -2,20 +2,24 @@
 
 Reusable GitHub Actions workflows that plan Terraform on every pull request and apply after approval, signing in to the cloud with OIDC instead of stored keys.
 
-> Work in progress: plan on pull request and apply on merge are in place; the full write-up comes with the 1.0 release.
-
 ## Problem
 
 > "Changes go straight into the console with no review, and nobody can see what a change will do before it happens."
+
+When changes are made by hand, or applied from someone's laptop with long-lived keys, there is no record of who changed what, no chance to review it first, and a leaked key opens the whole account.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    pr[Pull request] -->|OIDC, read-only role| plan[terraform plan]
-    plan -->|comment| pr
-    merge[Merge to main] -->|environment approval| apply[terraform apply]
-    apply -->|OIDC, scoped role| aws[AWS]
+    lib[Module library<br/>tagged releases] --> live[live/ stacks<br/>pin module tags]
+    live --> pr[Pull request]
+    pr -->|OIDC, read-only plan role| plan[fmt, validate, tflint,<br/>Checkov, terraform plan]
+    plan -->|sticky comment| pr
+    pr -->|merge| main[main]
+    main -->|sandbox environment:<br/>reviewer approves| apply[terraform apply]
+    apply -->|OIDC, scoped apply role| aws[AWS]
+    live -.->|local plan and apply| azure[Azure]
 ```
 
 ## What it does
@@ -30,9 +34,11 @@ flowchart LR
 
 ## Key decisions
 
-1. **OIDC, no stored keys.** Short-lived credentials per run.
-2. **Separate plan and apply roles.** Pull requests get a read-only role; only `main` and the `sandbox` environment (deployment branches limited to `main`) can assume the apply role, and every apply waits for a reviewer.
-3. **Cloud jobs only while a sandbox is live.** The `SANDBOX_EXPIRES` repo variable holds the sandbox's end time, and cloud jobs skip once it has passed, so checks stay green between sessions with nothing to turn off.
+1. **OIDC, no stored keys.** Every run gets short-lived credentials from GitHub's OIDC token, so there is no cloud secret in the repo to leak or rotate. How the trust is set up, subject by subject, is in [docs/oidc-setup.md](docs/oidc-setup.md).
+2. **Separate plan and apply roles.** Any branch with an open pull request can sign in as the read-only plan role, so it can't change anything. Only `main` and the `sandbox` environment (deployment branches limited to `main`) can assume the apply role, and its permissions are scoped to what the stacks deploy.
+3. **A person approves every apply.** `terraform-apply` runs in a GitHub environment with a required reviewer, and applies exactly the saved plan it made, not a fresh one.
+4. **Stacks pin module versions.** `live/` stacks pull each module by its release tag (`aws-network-v1.0.0`), so an upgrade is a reviewed pull request with its own plan.
+5. **Cloud jobs only while a sandbox is live.** The `SANDBOX_EXPIRES` repo variable holds the sandbox's end time, and cloud jobs skip with a note once it has passed, so checks stay green between sessions with nothing to turn off. Plan comments redact account IDs and GUIDs, because this repo is public.
 
 ## How to run it
 
@@ -44,7 +50,7 @@ Nothing here costs money on its own. The applied stack is a VPC without NAT gate
 
 ## Status
 
-Reference implementation, built in a sandbox.
+Reference implementation, built in a sandbox. Plan on pull request and approved apply on merge have both run end to end in an AWS sandbox; the Azure stack is planned and applied locally. The workflows are tagged `v1`.
 
 ---
 
