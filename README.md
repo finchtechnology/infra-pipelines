@@ -79,6 +79,28 @@ terraform apply -var="resource_group_name=<the sandbox resource group>"
 
 The stack deploys into the resource group the sandbox provides and never creates one. Pull requests that change `live/azure/sandbox` still get the checks in CI.
 
+### Calling the workflows from another repository
+
+Both reusable workflows are self-contained, so another repository can call them at the `v1` tag:
+
+```yaml
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+jobs:
+  plan:
+    uses: finchtechnology/infra-pipelines/.github/workflows/terraform-plan.yml@v1
+    with:
+      stack: live/aws/sandbox
+      cloud: aws
+```
+
+For an Azure stack, pass `cloud: azure`: the caller gets the same checks (fmt, validate, tflint, Checkov), and plans and applies run locally as above, since the sandbox's GitHub identity can't be granted roles.
+
+The calling repository needs the same repo variables, its own OIDC trust in the cloud (see [docs/oidc-setup.md](docs/oidc-setup.md)) and, for `terraform-apply`, its own `sandbox` environment. tflint uses the caller's `.tflint.hcl` when it has one at the repo root, and a built-in config with the AWS and azurerm rulesets otherwise.
+
 ## Cost and teardown
 
 Nothing here costs money on its own. The AWS stack is a VPC without NAT gateways, flow logs to CloudWatch and one bucket; the Azure stack is a VNet without a NAT gateway and one LRS storage account. Each sandbox is deleted at the end of its session, so there is nothing to tear down. Outside a sandbox, run `terraform destroy` in the stack: with the same backend settings on AWS, and from the machine that holds the local state on Azure.

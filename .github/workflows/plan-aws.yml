@@ -9,7 +9,6 @@ on:
       - live/aws/**
       - .github/workflows/plan-aws.yml
       - .github/workflows/terraform-plan.yml
-      - scripts/plan-comment.sh
       - .tflint.hcl
   workflow_dispatch:
 

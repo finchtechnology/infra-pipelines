@@ -7,10 +7,15 @@ name: terraform-plan
 #
 #   jobs:
 #     plan:
-#       uses: ./.github/workflows/terraform-plan.yml
+#       uses: finchtechnology/infra-pipelines/.github/workflows/terraform-plan.yml@v1
 #       with:
 #         stack: live/aws/sandbox
 #         cloud: aws
+#
+# Self-contained, so another repository can call it at a tag: a reusable workflow can't tell which
+# ref it was called at, so it can't check out scripts of its own. The plan comment logic lives in
+# this file, and tflint uses the caller's .tflint.hcl when it has one, or the built-in config below.
+# The caller grants contents: read, id-token: write and pull-requests: write.
 #
 # Azure stacks get the checks only: the sandbox's GitHub identity can't be granted roles, so Azure
 # plans run locally.
@@ -69,8 +74,36 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }} # tflint --init downloads rulesets from GitHub releases
         run: |
           set -euo pipefail
-          tflint --init --config="$GITHUB_WORKSPACE/.tflint.hcl"
-          tflint --chdir="${{ inputs.stack }}" --config="$GITHUB_WORKSPACE/.tflint.hcl"
+          config="$GITHUB_WORKSPACE/.tflint.hcl"
+          if [ ! -f "$config" ]; then
+            # Built-in config for callers without a .tflint.hcl; keep in step with this repo's.
+            config="$RUNNER_TEMP/tflint.hcl"
+            cat > "$config" <<'EOF'
+          config {
+            call_module_type = "none"
+          }
+
+          plugin "terraform" {
+            enabled = true
+            preset  = "recommended"
+          }
+
+          plugin "aws" {
+            enabled = true
+            version = "0.48.0"
+            source  = "github.com/terraform-linters/tflint-ruleset-aws"
+          }
+
+          plugin "azurerm" {
+            enabled = true
+            version = "0.31.1"
+            source  = "github.com/terraform-linters/tflint-ruleset-azurerm"
+          }
+          EOF
+            echo "No .tflint.hcl in the repo root; using the built-in config."
+          fi
+          tflint --init --config="$config"
+          tflint --chdir="${{ inputs.stack }}" --config="$config"
 
       - name: Checkov
         run: |
@@ -154,7 +187,78 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: scripts/plan-comment.sh "${{ inputs.stack }}" "${{ steps.plan.outputs.status }}" plan.txt
+          STACK: ${{ inputs.stack }}
+          STATUS: ${{ steps.plan.outputs.status }}
+          PLAN_FILE: plan.txt
+        # Posts the plan as one comment per stack and updates it on every later run, found by a
+        # hidden marker. The comment is public in a public repo, so AWS account IDs (12 digits) and
+        # GUIDs (Azure subscription, tenant and client IDs) are replaced first; the full plan stays
+        # in the workflow log, where GitHub masks the account ID. Shared with the skipped job below.
+        run: &comment-script |
+          set -euo pipefail
+          marker="<!-- terraform-plan: ${STACK} -->"
+          max_chars=60000 # GitHub comments hold 65,536 characters; leave room for the rest.
+
+          plan=""
+          if [ "${PLAN_FILE}" != "-" ]; then
+            plan="$(sed -E \
+              -e 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/<redacted-id>/g' \
+              -e 's/(^|[^0-9])[0-9]{12}([^0-9]|$)/\1<account-id>\2/g' \
+              "${PLAN_FILE}")"
+          fi
+
+          summary="$(grep -E '^(Plan:|No changes\.|Changes to Outputs:)' <<<"$plan" | head -n 1 || true)"
+          if [ "${#plan}" -gt "$max_chars" ]; then
+            plan="${plan:0:$max_chars}"$'\n\n... (truncated; the full plan is in the workflow log)'
+          fi
+
+          run_link=" ([workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}))"
+          case "${STATUS}" in
+            planned) headline="**Terraform plan for \`${STACK}\`**${run_link}: ${summary:-see below}" ;;
+            failed) headline="**Terraform plan for \`${STACK}\` failed**${run_link}. The error is below." ;;
+            skipped) headline="**Terraform plan for \`${STACK}\` skipped**: no live sandbox (\`SANDBOX_EXPIRES\` has passed or isn't set, or \`TF_STATE_BUCKET\` isn't set). Set up a sandbox and push again to plan." ;;
+            *)
+              echo "STATUS must be planned, failed or skipped" >&2
+              exit 2
+              ;;
+          esac
+
+          body="${marker}
+          ${headline}"
+          if [ -n "$plan" ]; then
+            body="${body}
+
+          <details><summary>Show plan</summary>
+
+          \`\`\`
+          ${plan}
+          \`\`\`
+
+          </details>"
+          fi
+
+          # Find this stack's earlier comment, a page at a time.
+          comment_id=""
+          page=1
+          while :; do
+            ids="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100&page=${page}" \
+              --jq ".[] | select(.body | startswith(\"${marker}\")) | .id")"
+            if [ -n "$ids" ]; then
+              comment_id="$(head -n 1 <<<"$ids")"
+              break
+            fi
+            count="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100&page=${page}" --jq 'length')"
+            [ "$count" -lt 100 ] && break
+            page=$((page + 1))
+          done
+
+          if [ -n "$comment_id" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" -f body="$body" >/dev/null
+            echo "Updated plan comment ${comment_id} for ${STACK}."
+          else
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" -f body="$body" >/dev/null
+            echo "Posted plan comment for ${STACK}."
+          fi
 
       - name: Fail on a failed plan
         if: steps.plan.outputs.status == 'failed'
@@ -168,10 +272,11 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v7
-
       - name: Say the plan was skipped
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: scripts/plan-comment.sh "${{ inputs.stack }}" skipped -
+          STACK: ${{ inputs.stack }}
+          STATUS: skipped
+          PLAN_FILE: "-"
+        run: *comment-script
