@@ -10,4 +10,4 @@ terraform init -backend-config="bucket=$(aws ssm get-parameter --name /sandbox/t
 terraform plan
 ```
 
-Pull requests that change this folder (or the plan workflow) get the plan as a comment while a sandbox is live. Applying it on merge comes with the apply workflow.
+Pull requests that change this folder (or the plan workflow) get the plan as a comment while a sandbox is live. Merging one runs `apply-aws`, which waits for approval in the `sandbox` environment and then applies the same plan it shows.
