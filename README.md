@@ -44,6 +44,26 @@ flowchart LR
 
 Start a sandbox and run the bootstrap, which sets this repo's `AWS_ROLE_ARN`, `AWS_PLAN_ROLE_ARN`, `TF_STATE_BUCKET` (the state bucket, sandboxctl 0.4.0 or later) and `SANDBOX_EXPIRES` variables (4 hours from the bootstrap, or `--expires 2h30m` for the time left). Then open a pull request that changes `live/aws/sandbox`: the plan appears as a comment. Merging it runs `apply-aws`, which waits for approval in the `sandbox` environment (Settings > Environments: `finchtechnology` as required reviewer, deployment branches `main` only) and then applies. `oidc-smoke` checks the apply role from the Actions tab on `main`.
 
+### Calling the workflows from another repository
+
+Both reusable workflows are self-contained, so another repository can call them at the `v1` tag:
+
+```yaml
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+jobs:
+  plan:
+    uses: finchtechnology/infra-pipelines/.github/workflows/terraform-plan.yml@v1
+    with:
+      stack: live/aws/sandbox
+      cloud: aws
+```
+
+The calling repository needs the same repo variables, its own OIDC trust in the cloud (see [docs/oidc-setup.md](docs/oidc-setup.md)) and, for `terraform-apply`, its own `sandbox` environment. tflint uses the caller's `.tflint.hcl` when it has one at the repo root, and a built-in config with the AWS and azurerm rulesets otherwise.
+
 ## Cost and teardown
 
 Nothing here costs money on its own. The applied stack is a VPC without NAT gateways, flow logs and one bucket, and the sandbox is deleted at the end of each session, so there is nothing to tear down. Outside a sandbox, run `terraform destroy` in the stack with the same backend settings.

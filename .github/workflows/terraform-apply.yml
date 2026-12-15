@@ -6,7 +6,7 @@ name: terraform-apply
 #
 #   jobs:
 #     apply:
-#       uses: ./.github/workflows/terraform-apply.yml
+#       uses: finchtechnology/infra-pipelines/.github/workflows/terraform-apply.yml@v1
 #       with:
 #         stack: live/aws/sandbox
 #         environment: sandbox
