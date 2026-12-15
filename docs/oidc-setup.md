@@ -1,6 +1,6 @@
 # OIDC setup
 
-How the workflows in this repo sign in to AWS and Azure without stored keys, and what each identity is allowed to do. The roles and identities are created at the start of each sandbox session by a private bootstrap stack; this page describes the setup so you can build the same thing in your own account.
+How the workflows in this repo sign in to AWS and Azure without stored keys, and what each identity is allowed to do. In our sandboxes the roles and identities are created at the start of each session; this page describes what they are so you can build the same thing in your own account or subscription.
 
 ## How it works
 

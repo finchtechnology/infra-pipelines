@@ -8,7 +8,7 @@ terraform {
     }
   }
 
-  # Local state: the Azure sandbox lasts 4 hours and has no state storage from the bootstrap, so
+  # Local state: the Azure sandbox lasts 4 hours and has no shared state storage, so
   # state stays on the machine that runs the plan and apply, and is cleared for each new sandbox.
 }
 

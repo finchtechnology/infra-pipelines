@@ -94,11 +94,11 @@ jobs:
           set -euo pipefail
           live=false
           if [ -z "${SANDBOX_EXPIRES}" ]; then
-            echo "::notice::No sandbox. Run sandboxctl apply bucket oidc to start one."
+            echo "::notice::No live sandbox: SANDBOX_EXPIRES isn't set."
           elif ! expires="$(date -u -d "${SANDBOX_EXPIRES}" +%s 2>/dev/null)"; then
             echo "::warning::SANDBOX_EXPIRES is not a time: ${SANDBOX_EXPIRES}"
           elif [ "$(date -u +%s)" -lt "${expires}" ] && [ -z "${TF_STATE_BUCKET}" ]; then
-            echo "::warning::TF_STATE_BUCKET isn't set. Update sandboxctl to 0.4.0 or later and run sandboxctl vars."
+            echo "::warning::TF_STATE_BUCKET isn't set: set it to the state bucket's name."
           elif [ "$(date -u +%s)" -lt "${expires}" ]; then
             live=true
             echo "Sandbox live until ${SANDBOX_EXPIRES}"
@@ -135,7 +135,7 @@ jobs:
         id: plan
         run: |
           set -euo pipefail
-          # The sandbox's state bucket (random suffix, never the account ID), set by sandboxctl vars.
+          # The state bucket (random suffix, never the account ID), from the TF_STATE_BUCKET repo variable.
           terraform -chdir="${{ inputs.stack }}" init -input=false -no-color \
             -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
             -backend-config="region=${{ inputs.aws-region }}"

@@ -35,7 +35,7 @@ The same module library and the same checks cover both clouds. What differs is h
 | Plan | In CI, as a sticky pull request comment, with the read-only plan role | Locally with `az login` |
 | Apply | On merge to `main`, after approval in the `sandbox` environment (`apply-aws`) | Locally with `az login` |
 | Sign-in | OIDC to an IAM role (plan role for pull requests, apply role for `main`) | OIDC to managed identities with federated credentials; in the sandbox they can't be granted roles, so CI stops at the checks |
-| State | S3 bucket from the sandbox bootstrap (`TF_STATE_BUCKET`), lock file in S3 | Local, cleared with each sandbox |
+| State | S3 bucket (`TF_STATE_BUCKET`), lock file in S3 | Local, cleared with each sandbox |
 
 The workflows:
 
@@ -57,7 +57,14 @@ The workflows:
 
 Each cloud has its own 4-hour sandbox, and one is live at a time.
 
-**AWS.** Start a sandbox and run the bootstrap, which sets this repo's `AWS_ROLE_ARN`, `AWS_PLAN_ROLE_ARN`, `TF_STATE_BUCKET` and `SANDBOX_EXPIRES` variables (4 hours from the bootstrap, or `--expires 2h30m` for the time left). Cloud jobs skip with a note once `SANDBOX_EXPIRES` has passed, so checks stay green between sessions. Open a pull request that changes `live/aws/sandbox` and the plan appears as a comment. Merging it runs `apply-aws`, which waits for approval in the `sandbox` environment (Settings > Environments: `finchtechnology` as required reviewer, deployment branches `main` only) and then applies.
+**AWS.** The workflows need, in the AWS account:
+
+- An IAM OIDC provider for GitHub, a read-only plan role trusted by pull requests, and an apply role trusted by `main` and the `sandbox` environment ([docs/oidc-setup.md](docs/oidc-setup.md) has the trust policies).
+- An S3 bucket for Terraform state, with a random suffix in its name.
+
+and these repository variables: `AWS_PLAN_ROLE_ARN`, `AWS_ROLE_ARN`, `TF_STATE_BUCKET` (the state bucket's name) and `SANDBOX_EXPIRES` (when the account goes away, as a UTC time). Cloud jobs skip with a note once `SANDBOX_EXPIRES` has passed or while `TF_STATE_BUCKET` is unset, so checks stay green between sessions. In our sandboxes a private setup step creates all of this at the start of each session.
+
+Then open a pull request that changes `live/aws/sandbox` and the plan appears as a comment. Merging it runs `apply-aws`, which waits for approval in the `sandbox` environment (Settings > Environments: a required reviewer, deployment branches `main` only) and then applies. `oidc-smoke`, run from the Actions tab on `main`, checks the apply role on its own.
 
 **Azure.** Start a sandbox, then plan and apply from your machine:
 
