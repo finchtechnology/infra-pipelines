@@ -127,11 +127,11 @@ jobs:
           set -euo pipefail
           live=false
           if [ -z "${SANDBOX_EXPIRES}" ]; then
-            echo "::notice::No sandbox: SANDBOX_EXPIRES isn't set. Set it to the sandbox's end time to plan."
+            echo "::notice::No live sandbox: SANDBOX_EXPIRES isn't set."
           elif ! expires="$(date -u -d "${SANDBOX_EXPIRES}" +%s 2>/dev/null)"; then
             echo "::warning::SANDBOX_EXPIRES is not a time: ${SANDBOX_EXPIRES}"
           elif [ "$(date -u +%s)" -lt "${expires}" ] && [ -z "${TF_STATE_BUCKET}" ]; then
-            echo "::warning::TF_STATE_BUCKET isn't set. Set it to the sandbox's state bucket to plan."
+            echo "::warning::TF_STATE_BUCKET isn't set: set it to the state bucket's name."
           elif [ "$(date -u +%s)" -lt "${expires}" ]; then
             live=true
             echo "Sandbox live until ${SANDBOX_EXPIRES}"
@@ -168,7 +168,7 @@ jobs:
         id: plan
         run: |
           set -euo pipefail
-          # The sandbox's state bucket (random suffix, never the account ID), from the TF_STATE_BUCKET repo variable.
+          # The state bucket (random suffix, never the account ID), from the TF_STATE_BUCKET repo variable.
           terraform -chdir="${{ inputs.stack }}" init -input=false -no-color \
             -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
             -backend-config="region=${{ inputs.aws-region }}"
@@ -216,7 +216,7 @@ jobs:
           case "${STATUS}" in
             planned) headline="**Terraform plan for \`${STACK}\`**${run_link}: ${summary:-see below}" ;;
             failed) headline="**Terraform plan for \`${STACK}\` failed**${run_link}. The error is below." ;;
-            skipped) headline="**Terraform plan for \`${STACK}\` skipped**: no live sandbox (\`SANDBOX_EXPIRES\` has passed or isn't set, or \`TF_STATE_BUCKET\` isn't set). Start a sandbox, set those repo variables, and push again to plan." ;;
+            skipped) headline="**Terraform plan for \`${STACK}\` skipped**: no live sandbox (\`SANDBOX_EXPIRES\` has passed or isn't set, or \`TF_STATE_BUCKET\` isn't set). Set up a sandbox and push again to plan." ;;
             *)
               echo "STATUS must be planned, failed or skipped" >&2
               exit 2

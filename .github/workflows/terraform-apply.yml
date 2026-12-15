@@ -51,13 +51,13 @@ jobs:
           set -euo pipefail
           live=false
           if [ -z "${SANDBOX_EXPIRES}" ]; then
-            echo "::notice::No sandbox. Run sandboxctl apply bucket oidc, then re-run this workflow to apply."
+            echo "::notice::No live sandbox: SANDBOX_EXPIRES isn't set. Set up the sandbox, then re-run this workflow to apply."
           elif ! expires="$(date -u -d "${SANDBOX_EXPIRES}" +%s 2>/dev/null)"; then
             echo "::warning::SANDBOX_EXPIRES is not a time: ${SANDBOX_EXPIRES}"
           elif [ "$(date -u +%s)" -ge "${expires}" ]; then
             echo "::notice::The sandbox expired at ${SANDBOX_EXPIRES}. Nothing to apply to."
           elif [ -z "${TF_STATE_BUCKET}" ]; then
-            echo "::warning::TF_STATE_BUCKET isn't set. Update sandboxctl to 0.4.0 or later and run sandboxctl vars."
+            echo "::warning::TF_STATE_BUCKET isn't set: set it to the state bucket's name."
           else
             live=true
             echo "Sandbox live until ${SANDBOX_EXPIRES}"
